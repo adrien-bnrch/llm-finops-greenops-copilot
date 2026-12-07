@@ -49,6 +49,7 @@ def get_reference_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
         {"gpu_id": "NVIDIA_A10G_24GB", "vram_capacity_gb": 24.0, "tdp_watts": 150, "hourly_cost_usd": 1.21, "throughput_factor": 1.15},
         {"gpu_id": "NVIDIA_A100_80GB", "vram_capacity_gb": 80.0, "tdp_watts": 400, "hourly_cost_usd": 3.67, "throughput_factor": 2.60},
         {"gpu_id": "NVIDIA_H100_80GB", "vram_capacity_gb": 80.0, "tdp_watts": 700, "hourly_cost_usd": 6.98, "throughput_factor": 4.80},
+        {"gpu_id": "CPU_XEON_8VCPU", "vram_capacity_gb": 32.0, "tdp_watts": 85, "hourly_cost_usd": 0.34, "throughput_factor": 0.25},
     ])
 
     carbon_df = pd.DataFrame([
@@ -112,6 +113,25 @@ def main() -> None:
     con.execute("INSERT INTO dim_carbon_grid SELECT * FROM carbon_df")
     con.execute("INSERT INTO fact_benchmarks SELECT * FROM benchmarks_df")
 
+    empirical_csv = ROOT_DIR / "data" / "raw" / "empirical_benchmarks.csv"
+    if empirical_csv.exists():
+        emp_df = pd.read_csv(empirical_csv)
+        max_id = con.execute("SELECT COALESCE(MAX(benchmark_id), 0) FROM fact_benchmarks").fetchone()[0]
+
+        for idx, row in emp_df.iterrows():
+            vram_est = round(row["params_billions"] * 2.0 * 1.2, 2)
+            con.execute("""
+                INSERT INTO dim_models VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (model_id) DO UPDATE SET quality_score = EXCLUDED.quality_score
+            """, [row["model_id"], row["architecture"], row["params_billions"], row["precision_dtype"], row["quality_score"], vram_est])
+
+            con.execute("DELETE FROM fact_benchmarks WHERE model_id = ? AND gpu_id = ?", [row["model_id"], row["gpu_id"]])
+            con.execute("""
+                INSERT INTO fact_benchmarks VALUES (?, ?, ?, ?, ?, ?, TRUE)
+            """, [max_id + idx + 1, row["model_id"], row["gpu_id"], row["tokens_per_second"], row["ttft_ms"], row["energy_wh_per_1k_tokens"]])
+
+        print(f"\nMesures empiriques CodeCarbon intégrées : {len(emp_df)} modèles calibrés (is_empirical = TRUE).")
+    
     sample = con.execute("""
         SELECT model_id, gpu_id, country_name, quality_score, cost_per_1m_tokens_usd, co2_g_per_1m_tokens
         FROM v_model_unit_economics
