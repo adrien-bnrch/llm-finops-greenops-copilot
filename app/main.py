@@ -59,17 +59,19 @@ def build_architecture_memo(config: WorkloadConfig, best_row: pd.Series, region_
 
 
 def main() -> None:
+    st.title("⚡ LLM FinOps & GreenOps Copilot")
+    st.markdown(
+        "Simulateur d'aide à la décision pour arbitrer entre **qualité cognitive**, "
+        "**coût d'infrastructure cloud** et **empreinte carbone** avant la mise en production d'un LLM."
+    )
+
     db_file = ROOT_DIR / "data" / "warehouse.duckdb"
     if not db_file.exists():
         from src.ingestion.fetch_hf_models import main as init_db
         with st.spinner("Initialisation de la base analytique DuckDB..."):
             init_db()
     
-    st.title("⚡ LLM FinOps & GreenOps Copilot")
-    st.markdown(
-        "Simulateur d'aide à la décision pour arbitrer entre **qualité cognitive**, "
-        "**coût d'infrastructure cloud** et **empreinte carbone** avant la mise en production d'un LLM."
-    )
+    
 
     regions_df = get_available_regions()
     region_options = {
