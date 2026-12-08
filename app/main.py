@@ -59,6 +59,12 @@ def build_architecture_memo(config: WorkloadConfig, best_row: pd.Series, region_
 
 
 def main() -> None:
+    db_file = ROOT_DIR / "data" / "warehouse.duckdb"
+    if not db_file.exists():
+        from src.ingestion.fetch_hf_models import main as init_db
+        with st.spinner("Initialisation de la base analytique DuckDB..."):
+            init_db()
+    
     st.title("⚡ LLM FinOps & GreenOps Copilot")
     st.markdown(
         "Simulateur d'aide à la décision pour arbitrer entre **qualité cognitive**, "
